@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Page Replacement Algorithm Simulator</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --secondary: #475569;
+            --bg: #f8fafc;
+            --card-bg: #ffffff;
+            --text: #1e293b;
+            --border: #e2e8f0;
+            --hit: #dcfce7; /* Greenish */
+            --hit-text: #166534;
+            --fault: #fee2e2; /* Reddish */
+            --fault-text: #991b1b;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        h1 {
+            text-align: center;
+            color: var(--primary);
+            margin-bottom: 30px;
+        }
+
+        /* Input Controls */
+        .controls {
+            background: var(--card-bg);
+            padding: 25px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .input-group label {
+            font-weight: 600;
+            margin-bottom: 5px;
+            font-size: 0.9rem;
+        }
+
+        input {
+            padding: 10px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 1rem;
+        }
+
+        button {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            font-size: 1rem;
+            cursor: pointer;
+            font-weight: 600;
+            transition: background 0.2s;
+            grid-column: 1 / -1;
+            margin-top: 10px;
+        }
+
+        button:hover {
+            background-color: #1d4ed8;
+        }
+
+        /* Results Display */
+        .results-container {
+            display: flex;
+            flex-direction: column;
+            gap: 30px;
+        }
+
+        .algo-section {
+            background: var(--card-bg);
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            overflow-x: auto;
+        }
+
+        .algo-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            border-bottom: 2px solid var(--bg);
+            padding-bottom: 10px;
+        }
+
+        .algo-title {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: var(--secondary);
+        }
+
+        .fault-badge {
+            background: var(--fault);
+            color: var(--fault-text);
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-weight: bold;
+            font-size: 0.9rem;
+        }
+
+        /* Table Styling */
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            font-size: 0.9rem;
+            min-width: 600px; /* Force scroll on small screens */
+        }
+
+        th, td {
+            border: 1px solid var(--border);
+            text-align: center;
+            padding: 8px;
+            min-width: 40px;
+        }
+
+        /* Header Row (Page Sequence) */
+        .seq-row th {
+            background-color: var(--bg);
+            color: var(--text);
+            font-weight: bold;
+        }
+
+        /* Frame Rows */
+        .frame-cell {
+            font-family: monospace;
+            font-size: 1.1em;
+        }
+
+        /* Status Row */
+        .status-cell {
+            font-weight: bold;
+            font-size: 0.8em;
+            text-transform: uppercase;
+        }
+
+        .hit {
+            background-color: var(--hit);
+            color: var(--hit-text);
+        }
+
+        .fault {
+            background-color: var(--fault);
+            color: var(--fault-text);
+        }
+
+        /* Summary Card */
+        .summary-card {
+            background: #1e293b;
+            color: white;
+            padding: 20px;
+            border-radius: 8px;
+            display: flex;
+            justify-content: space-around;
+            flex-wrap: wrap;
+            gap: 20px;
+        }
+
+        .summary-stat {
+            text-align: center;
+        }
+
+        .stat-val {
+            font-size: 2rem;
+            font-weight: bold;
+            display: block;
+        }
+        
+        .stat-label {
+            font-size: 0.9rem;
+            opacity: 0.8;
+        }
+        
+        .winner {
+            color: #4ade80;
+        }
+
+    </style>
+</head>
+<body>
+
+    <h1>Page Replacement Simulator</h1>
+
+    <div class="controls">
+        <div class="input-group">
+            <label for="pageSequence">Page Reference Sequence (space-separated)</label>
+            <input type="text" id="pageSequence" value="3 2 4 3 4 2 2 3 4 5 6 7 7 6 5 4 5 6 7 2 1" placeholder="e.g. 7 0 1 2 0 3 0 4">
+        </div>
+
+        <div class="input-group">
+            <label for="frameCount">Number of Frames</label>
+            <input type="number" id="frameCount" value="3" min="1" max="10">
+        </div>
+
+        <button onclick="runSimulation()">Run Simulation</button>
+    </div>
+
+    <div id="output" class="results-container">
+        </div>
+
+    <script>
+        // --- Algorithms ---
+
+        function runFIFO(pages, frameCount) {
+            let frames = new Array(frameCount).fill(null);
+            let history = []; // Stores state at each step
+            let faultHistory = [];
+            let totalFaults = 0;
+            let queue = []; // To track order of arrival for FIFO
+
+            for (let i = 0; i < pages.length; i++) {
+                let page = pages[i];
+                let isHit = frames.includes(page);
+                let replacedPage = null;
+
+                if (isHit) {
+                    faultHistory.push(false);
+                } else {
+                    faultHistory.push(true);
+                    totalFaults++;
+
+                    if (frames.includes(null)) {
+                        // Fill empty slot
+                        let emptyIdx = frames.indexOf(null);
+                        frames[emptyIdx] = page;
+                        queue.push(page);
+                    } else {
+                        // Replace oldest
+                        let oldestPage = queue.shift();
+                        let idx = frames.indexOf(oldestPage);
+                        frames[idx] = page;
+                        queue.push(page);
+                    }
+                }
+
+                history.push([...frames]); // Copy current state
+            }
+            return { history, faultHistory, totalFaults };
+        }
+
+        function runLRU(pages, frameCount) {
+            let frames = new Array(frameCount).fill(null);
+            let history = [];
+            let faultHistory = [];
+            let totalFaults = 0;
+            let recency = new Map(); // Map page -> last used time
+
+            for (let i = 0; i < pages.length; i++) {
+                let page = pages[i];
+                let isHit = frames.includes(page);
+
+                // Update recency for this page
+                recency.set(page, i);
+
+                if (isHit) {
+                    faultHistory.push(false);
+                } else {
+                    faultHistory.push(true);
+                    totalFaults++;
+
+                    if (frames.includes(null)) {
+                        let emptyIdx = frames.indexOf(null);
+                        frames[emptyIdx] = page;
+                    } else {
+                        // Find LRU page in current frames
+                        let lruPage = -1;
+                        let minTime = Infinity;
+
+                        for (let f of frames) {
+                            let lastTime = recency.get(f);
+                            if (lastTime < minTime) {
+                                minTime = lastTime;
+                                lruPage = f;
+                            }
+                        }
+
+                        let idx = frames.indexOf(lruPage);
+                        frames[idx] = page;
+                    }
+                }
+                history.push([...frames]);
+            }
+            return { history, faultHistory, totalFaults };
+        }
+
+        function runOPT(pages, frameCount) {
+            let frames = new Array(frameCount).fill(null);
+            let history = [];
+            let faultHistory = [];
+            let totalFaults = 0;
+
+            for (let i = 0; i < pages.length; i++) {
+                let page = pages[i];
+                let isHit = frames.includes(page);
+
+                if (isHit) {
+                    faultHistory.push(false);
+                } else {
+                    faultHistory.push(true);
+                    totalFaults++;
+
+                    if (frames.includes(null)) {
+                        let emptyIdx = frames.indexOf(null);
+                        frames[emptyIdx] = page;
+                    } else {
+                        // Find page that is not used for longest time
+                        let pageToReplace = -1;
+                        let furthestUse = -1;
+
+                        for (let f of frames) {
+                            let nextUse = -1;
+                            // Look ahead
+                            for (let j = i + 1; j < pages.length; j++) {
+                                if (pages[j] === f) {
+                                    nextUse = j;
+                                    break;
+                                }
+                            }
+
+                            // If never used again, this is the best candidate
+                            if (nextUse === -1) {
+                                pageToReplace = f;
+                                break; 
+                            }
+
+                            if (nextUse > furthestUse) {
+                                furthestUse = nextUse;
+                                pageToReplace = f;
+                            }
+                        }
+                        
+                        // If we didn't find a "never used again" one in the loop break,
+                        // pageToReplace is set to the one with furthest use.
+                        let idx = frames.indexOf(pageToReplace);
+                        frames[idx] = page;
+                    }
+                }
+                history.push([...frames]);
+            }
+            return { history, faultHistory, totalFaults };
+        }
+
+        // --- Rendering ---
+
+        function createTable(title, pages, result, frameCount) {
+            let html = `
+                <div class="algo-section">
+                    <div class="algo-header">
+                        <span class="algo-title">${title}</span>
+                        <span class="fault-badge">Faults: ${result.totalFaults}</span>
+                    </div>
+                    <table>
+                        <tr class="seq-row">
+                            <th>Time</th>
+                            ${pages.map(p => `<th>${p}</th>`).join('')}
+                        </tr>
+            `;
+
+            // Frame Rows
+            for (let f = 0; f < frameCount; f++) {
+                html += `<tr>`;
+                html += `<td>Frame ${f+1}</td>`;
+                for (let step = 0; step < pages.length; step++) {
+                    let val = result.history[step][f];
+                    html += `<td class="frame-cell">${val !== null ? val : '-'}</td>`;
+                }
+                html += `</tr>`;
+            }
+
+            // Status Row (Hit/Miss)
+            html += `<tr><td>Status</td>`;
+            for (let step = 0; step < pages.length; step++) {
+                let isFault = result.faultHistory[step];
+                let cls = isFault ? 'fault' : 'hit';
+                let text = isFault ? 'MISS' : 'HIT';
+                html += `<td class="status-cell ${cls}">${text}</td>`;
+            }
+            html += `</tr></table></div>`;
+
+            return html;
+        }
+
+        function createSummary(fifo, lru, opt) {
+            let min = Math.min(fifo, lru, opt);
+            
+            return `
+                <div class="summary-card">
+                    <div class="summary-stat ${fifo === min ? 'winner' : ''}">
+                        <span class="stat-val">${fifo}</span>
+                        <span class="stat-label">FIFO Faults</span>
+                    </div>
+                    <div class="summary-stat ${lru === min ? 'winner' : ''}">
+                        <span class="stat-val">${lru}</span>
+                        <span class="stat-label">LRU Faults</span>
+                    </div>
+                    <div class="summary-stat ${opt === min ? 'winner' : ''}">
+                        <span class="stat-val">${opt}</span>
+                        <span class="stat-label">OPT Faults</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        function runSimulation() {
+            const output = document.getElementById('output');
+            output.innerHTML = '';
+
+            // Parse Inputs
+            const inputStr = document.getElementById('pageSequence').value;
+            const pages = inputStr.trim().split(/\s+/).map(Number).filter(n => !isNaN(n));
+            const frameCount = parseInt(document.getElementById('frameCount').value);
+
+            if (pages.length === 0 || isNaN(frameCount) || frameCount < 1) {
+                alert("Please enter a valid page sequence and number of frames.");
+                return;
+            }
+
+            // Run Algos
+            const resFIFO = runFIFO(pages, frameCount);
+            const resLRU = runLRU(pages, frameCount);
+            const resOPT = runOPT(pages, frameCount);
+
+            // Render Output
+            output.innerHTML += createSummary(resFIFO.totalFaults, resLRU.totalFaults, resOPT.totalFaults);
+            output.innerHTML += createTable("First-In-First-Out (FIFO)", pages, resFIFO, frameCount);
+            output.innerHTML += createTable("Least Recently Used (LRU)", pages, resLRU, frameCount);
+            output.innerHTML += createTable("Optimal (OPT)", pages, resOPT, frameCount);
+        }
+
+        // Run on load for demo
+        runSimulation();
+
+    </script>
+</body>
+</html>
